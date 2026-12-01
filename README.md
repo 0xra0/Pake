@@ -242,6 +242,29 @@ These lovely people already did
 
 <a href="https://cats.tw93.fun?name=Pake"><img src="https://raw.githubusercontent.com/tw93/sponsors/main/assets/sponsors.svg" width="1000" loading="lazy" /></a>
 
+## About this fork
+
+This is a personal fork of [tw93/Pake](https://github.com/tw93/Pake) kept for Linux desktop use. It is not affiliated with the upstream project. The upstream README and license are preserved as-is; credit for Pake belongs to tw93 and its contributors.
+
+Changes relative to upstream `V3.21.0`:
+
+- WebKitGTK 2.50+ on Wayland/X11 now uses the SHM renderer instead of setting both legacy flags together, which avoids a `NetworkProcess` load-failure segfault (`internallyFailedLoadTimerFired`) seen on Hyprland 2.50.5.
+- On Linux and Windows, page `document.title` changes are propagated to the native window title so window managers and automation tools can observe page state.
+- Added `install-pake.sh`, a root-level script that installs a locally built Pake (desktop app + CLI) into `/usr` from source artifacts.
+
+### Installing from a local build
+
+Build the artifacts first, then run the installer as root:
+
+```bash
+pnpm install
+pnpm run cli:build
+CARGO_PROFILE_RELEASE_PANIC=abort npx tauri build -b deb
+sudo ./install-pake.sh
+```
+
+The installer copies the built binary, `.deb`-provided desktop entry and icon, and the CLI tree (with its runtime `node_modules`) into `/usr`. It does not build anything itself and is Linux-specific.
+
 ## License
 
 Pake is open source under GPL-3.0, see [LICENSE](./LICENSE) and [Pake Output Exception](./LICENSE-EXCEPTION); apps you build with Pake are entirely yours to use and distribute. If you fork Pake into your own product, to avoid confusion please give it a different name and credit Pake as the source. Pake CLI stays open source for the long run.

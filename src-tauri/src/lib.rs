@@ -188,9 +188,14 @@ fn should_disable_compositing_mode(
     !is_niri_session(niri_socket, desktop_values)
 }
 
-// On WebKitGTK 2.52+, SHM replaces both legacy flags on X11 and Wayland:
+// On WebKitGTK 2.50+, SHM replaces both legacy flags on X11 and Wayland:
 // either flag turns hardware acceleration off, which crashes video playback
 // (#1374 on X11, #1386 on GNOME Wayland) and makes Wayland sluggish (#1192).
+// On 2.50.x setting both legacy flags together also segfaults the WebProcess
+// during navigation as `internallyFailedLoadTimerFired` (reproduced on Hyprland
+// Wayland, WebKitGTK 2.50.5): the NetworkProcess load-failure timer dereferences
+// a null resource when the backing store is fully disabled. SHM keeps the
+// backing store available, so it avoids both the video crash and the segfault.
 // Older WebKit keeps its existing workarounds; niri stays native.
 #[cfg(any(target_os = "linux", test))]
 fn should_use_shm_renderer(
@@ -198,7 +203,7 @@ fn should_use_shm_renderer(
     safe_mode: Option<&str>,
     disable_dmabuf: bool,
 ) -> bool {
-    webkit_version >= (2, 52) && !is_non_empty_env_value(safe_mode) && disable_dmabuf
+    webkit_version >= (2, 50) && !is_non_empty_env_value(safe_mode) && disable_dmabuf
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -750,7 +755,7 @@ mod tests {
     }
 
     #[test]
-    fn modern_x11_uses_shm_without_disabling_the_backing_store() {
+    fn x11_uses_shm_without_disabling_the_backing_store() {
         let desktop = [Some("i3"), None, None];
         assert!(should_use_shm_renderer(
             (2, 52),
@@ -780,9 +785,36 @@ mod tests {
     }
 
     #[test]
+    fn legacy_wayland_2_50_uses_shm_to_avoid_load_segfault() {
+        // WebKitGTK 2.50.x segfaults in internallyFailedLoadTimerFired during
+        // navigation when both legacy flags are set together (reproduced on
+        // Hyprland Wayland, 2.50.5). SHM keeps the backing store available so
+        // the NetworkProcess load-failure timer does not dereference a null
+        // resource. Both flags would otherwise apply on a non-niri Wayland
+        // session of this age.
+        let desktop = [Some("Hyprland"), None, None];
+        assert!(should_disable_dmabuf_renderer(None, None, &desktop));
+        assert!(should_disable_compositing_mode(
+            None,
+            None,
+            Some("wayland-1"),
+            None,
+            &desktop
+        ));
+        assert!(should_use_shm_renderer(
+            (2, 50),
+            None,
+            should_disable_dmabuf_renderer(None, None, &desktop),
+        ));
+    }
+
+    #[test]
     fn shm_preserves_legacy_webkit_niri_and_explicit_modes() {
-        assert!(!should_use_shm_renderer((2, 50), None, true));
+        // WebKitGTK before 2.50 keeps the legacy flags; 2.50+ uses SHM to avoid
+        // the internallyFailedLoadTimerFired segfault both flags cause together.
+        assert!(!should_use_shm_renderer((2, 49), None, true));
         assert!(!should_use_shm_renderer((2, 38), None, true));
+        assert!(should_use_shm_renderer((2, 50), None, true));
         let niri = [Some("niri"), None, None];
         assert!(!should_use_shm_renderer(
             (2, 52),

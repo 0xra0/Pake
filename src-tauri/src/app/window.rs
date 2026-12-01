@@ -1201,6 +1201,15 @@ fn build_window(
                     eprintln!("[Pake] Failed to update the macOS tab title: {error}");
                 }
             }
+            // Linux/Windows: propagate document.title to the native window
+            // title so external tools (window managers, automation daemons)
+            // can observe page state changes. macOS does this above for tabs.
+            #[cfg(not(target_os = "macos"))]
+            if !title.trim().is_empty() {
+                if let Err(error) = window.set_title(&title) {
+                    eprintln!("[Pake] Failed to update the window title: {error}");
+                }
+            }
         });
     }
 
