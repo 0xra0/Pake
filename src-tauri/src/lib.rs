@@ -213,7 +213,7 @@ fn should_use_shm_renderer(
 /// a working GPU can request the native path in their Pake config.
 #[cfg(any(target_os = "linux", test))]
 fn renderer_workarounds_disabled(safe_mode: Option<&str>, native: bool) -> bool {
-    native || safe_mode.as_deref().is_some_and(is_disabled_env_value)
+    native || safe_mode.is_some_and(is_disabled_env_value)
 }
 
 #[cfg(any(target_os = "linux", test))]
