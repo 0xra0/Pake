@@ -145,6 +145,12 @@ pub struct PakeConfig {
     /// handle this flow natively.
     #[serde(default)]
     pub basic_auth: bool,
+    /// Request the native WebKit renderer on Linux instead of Pake's SHM
+    /// workaround. SHM avoids a 2.50.x load-failure segfault, but on hosts
+    /// with a working hardware GPU it forces every frame through shared
+    /// memory, pegging a CPU core and making the webview lag. Default off.
+    #[serde(default)]
+    pub webkit_native: bool,
     #[serde(default)]
     pub multi_instance: bool,
     #[serde(default)]

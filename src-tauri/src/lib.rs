@@ -206,6 +206,16 @@ fn should_use_shm_renderer(
     webkit_version >= (2, 50) && !is_non_empty_env_value(safe_mode) && disable_dmabuf
 }
 
+/// Per-app native renderer opt-out. Pake's SHM renderer prevents a 2.50.x
+/// load-failure segfault, but on modern Wayland compositors with a working
+/// hardware GPU it forces every frame through shared memory, pegging a CPU
+/// core and making the webview lag and freeze. Apps that know their host has
+/// a working GPU can request the native path in their Pake config.
+#[cfg(any(target_os = "linux", test))]
+fn renderer_workarounds_disabled(safe_mode: Option<&str>, native: bool) -> bool {
+    native || safe_mode.as_deref().is_some_and(is_disabled_env_value)
+}
+
 #[cfg(any(target_os = "linux", test))]
 fn should_force_wayland_gdk_backend(
     gdk_backend: Option<&str>,
@@ -235,9 +245,9 @@ fn apply_linux_gdk_backend() {
 }
 
 #[cfg(target_os = "linux")]
-fn apply_linux_webkit_runtime_flags() {
+fn apply_linux_webkit_runtime_flags(native: bool) {
     let safe_mode = std::env::var(PAKE_LINUX_WEBKIT_SAFE_MODE).ok();
-    if safe_mode.as_deref().is_some_and(is_disabled_env_value) {
+    if renderer_workarounds_disabled(safe_mode.as_deref(), native) {
         std::env::remove_var(WEBKIT_DISABLE_DMABUF_RENDERER);
         std::env::remove_var(WEBKIT_DISABLE_COMPOSITING_MODE);
         return;
@@ -294,12 +304,15 @@ fn apply_linux_webkit_runtime_flags() {
 
 pub fn run_app() {
     #[cfg(target_os = "linux")]
-    {
-        apply_linux_gdk_backend();
-        apply_linux_webkit_runtime_flags();
-    }
+    apply_linux_gdk_backend();
 
     let (pake_config, tauri_config) = get_pake_config();
+
+    // WebKit renderer flags must be set before any WebView is created, but
+    // after config load so a runtime app can opt out of the SHM renderer.
+    #[cfg(target_os = "linux")]
+    apply_linux_webkit_runtime_flags(pake_config.webkit_native);
+
     // A runtime app sets the shell's AppUserModelID to its identifier so
     // shortcuts and toasts group with its windows; CLI apps keep the default.
     #[cfg(windows)]
@@ -806,6 +819,17 @@ mod tests {
             None,
             should_disable_dmabuf_renderer(None, None, &desktop),
         ));
+    }
+
+    #[test]
+    fn native_renderer_opt_out_disables_all_renderer_workarounds() {
+        // Regression test: native mode must bypass the SHM path (which would
+        // otherwise still apply on WebKitGTK 2.50+ with no safe_mode set).
+        assert!(renderer_workarounds_disabled(None, true));
+        assert!(renderer_workarounds_disabled(Some("1"), true));
+        assert!(!renderer_workarounds_disabled(None, false));
+        assert!(!renderer_workarounds_disabled(Some("1"), false));
+        assert!(renderer_workarounds_disabled(Some("0"), false));
     }
 
     #[test]
